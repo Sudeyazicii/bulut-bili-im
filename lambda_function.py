@@ -3,6 +3,7 @@ import os
 import random
 import string
 import urllib.parse
+from decimal import Decimal
 import boto3
 
 dynamodb = boto3.resource("dynamodb")
@@ -23,6 +24,7 @@ def lambda_handler(event, context):
     )
     raw_path = event.get("rawPath") or event.get("path") or "/"
     path = raw_path.strip("/")
+    parts = [p for p in path.split("/") if p]
 
     # 1) URL Kısaltma: POST /shorten veya POST /
     if method == "POST":
@@ -69,15 +71,45 @@ def lambda_handler(event, context):
                 {
                     "short_code": short_code,
                     "short_url": f"{base_url}/{short_code}",
+                    "stats_url": f"{base_url}/stats/{short_code}",
                     "long_url": long_url,
                     "clicks": 0,
                 }
             ),
         }
 
-    # 2) Yönlendirme ve Tıklama Sayacı: GET /{code}
-    if method == "GET" and path and path != "shorten":
-        code = urllib.parse.unquote(path.split("/")[-1])
+    # 2) Tıklanma İstatistiği Sorgulama: GET /stats/{code}
+    if method == "GET" and len(parts) >= 2 and parts[-2] == "stats":
+        code = urllib.parse.unquote(parts[-1])
+        res = table.get_item(Key={"short_code": code})
+        item = res.get("Item")
+
+        if not item:
+            return {
+                "statusCode": 404,
+                "headers": {"Content-Type": "application/json"},
+                "body": json.dumps({"error": "Kisa kod bulunamadi"}),
+            }
+
+        clicks = item.get("clicks", 0)
+        if isinstance(clicks, Decimal):
+            clicks = int(clicks)
+
+        return {
+            "statusCode": 200,
+            "headers": {"Content-Type": "application/json"},
+            "body": json.dumps(
+                {
+                    "short_code": item["short_code"],
+                    "long_url": item["long_url"],
+                    "clicks": clicks,
+                }
+            ),
+        }
+
+    # 3) Yönlendirme ve Tıklama Sayacı: GET /{code}
+    if method == "GET" and parts and parts[-1] != "shorten":
+        code = urllib.parse.unquote(parts[-1])
         res = table.get_item(Key={"short_code": code})
         item = res.get("Item")
 
@@ -105,7 +137,7 @@ def lambda_handler(event, context):
         "body": json.dumps(
             {
                 "message": "Serverless URL Shortener aktif",
-                "usage": "POST /shorten ile {'url': 'https://...'} gonderin, GET /{short_code} ile yonlenin.",
+                "usage": "POST /shorten ile {'url': 'https://...'} gonderin, GET /{short_code} ile yonlenin, GET /stats/{short_code} ile istatistik gorun.",
             }
         ),
     }
