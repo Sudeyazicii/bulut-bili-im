@@ -6,6 +6,9 @@
 **Ad Soyad:** Sudenur Yazıcı  
 
 ---
+**YouTube Linki:** [https://www.youtube.com/watch?v=5vxbGSjB3vk](https://www.youtube.com/watch?v=5vxbGSjB3vk)
+
+---
 
 ## 1. Proje Özeti ve Amacı
 
